@@ -1,14 +1,18 @@
 # RAG pipeline
 
-Use Node.js 24 and run `npm install`. Set `OPENAI_API_KEY`, `QDRANT_HOST` and
-`QDRANT_API_KEY` in `.env`.
+Use Node.js 24 and run `npm install`. Set `QDRANT_HOST`, `QDRANT_API_KEY`
+and `GEMINI_API_KEY` in `.env`.
 
 ```sh
 npm run index
-npm run search -- "Who co-founded Anthropic?"
+node src/search.ts "Who co-founded Anthropic?"
 ```
 
-Indexing reads the text files in `src/docs` and saves OpenAI's 1536-dimensional
-`text-embedding-3-small` vectors in Qdrant's `rag_openai` collection.
-Search embeds your question with the same model and sends the top five matches
-to `gpt-4.1-mini` for an answer. Both commands require OpenAI API credits.
+Set the document paths in `src/loadDocument.ts`. Run `npm run index` again
+after editing the documents.
+
+Gemini's `gemini-embedding-001` embeds both document chunks and questions.
+Qdrant stores 1536-dimensional vectors in the `rag_gemini` collection.
+Gemini 3.5 Flash-Lite answers using the top five matches. If it returns HTTP
+503 or 504 after a retry, the script tries Gemini 3.1 Flash-Lite with the same
+passages. If both are busy, it shows the closest passage from Qdrant.

@@ -1,57 +1,57 @@
 import { QdrantClient } from "@qdrant/js-client-rest";
-import { readdir } from "fs/promises";
-import { loadDocument } from "./loadDocument.ts";
+import { paths, loadDocument } from "./loadDocument.ts";
 import { chunkDocument } from "./chunking.ts";
 import { createEmbeddings } from "./embedding.ts";
 
-const client = new QdrantClient({
-    url: process.env.QDRANT_HOST,
-    apiKey: process.env.QDRANT_API_KEY,
-});
+async function indexDocuments() {
+    const points = [];
 
-const files = await readdir("./src/docs");
-const documents = [];
+    for (const path of paths) {
+        const content = await loadDocument(path);
+        const chunks = chunkDocument(content);
+        if (chunks.length === 0) continue;
 
-for (const file of files) {
-    if (!file.endsWith(".txt")) continue;
+        const embeddings = await createEmbeddings(chunks, "RETRIEVAL_DOCUMENT");
 
-    const content = await loadDocument(`./src/docs/${file}`);
-    const chunks = chunkDocument(content);
-
-    for (const chunk of chunks) {
-        documents.push({ text: chunk, source: file });
+        for (let i = 0; i < chunks.length; i++) {
+            points.push({
+                id: points.length,
+                vector: embeddings[i],
+                payload: { text: chunks[i], source: path },
+            });
+        }
     }
-}
 
-if (documents.length === 0) throw new Error("No documents found");
+    if (points.length === 0) throw new Error("No text found");
 
-const embeddings = await createEmbeddings(documents.map((doc) => doc.text));
-
-const collection = await client.collectionExists("rag_openai");
-if (!collection.exists) {
-    await client.createCollection("rag_openai", {
-        vectors: { size: 1536, distance: "Cosine" },
+    const client = new QdrantClient({
+        url: process.env.QDRANT_HOST,
+        apiKey: process.env.QDRANT_API_KEY,
     });
-}
 
-const points = documents.map((doc, idx) => ({
-    id: idx,
-    vector: embeddings[idx],
-    payload: doc,
-}));
+    const collection = await client.collectionExists("rag_gemini");
+    if (!collection.exists) {
+        await client.createCollection("rag_gemini", {
+            vectors: { size: 1536, distance: "Cosine" },
+        });
+    }
 
-await client.upsert("rag_openai", { points, wait: true });
+    await client.upsert("rag_gemini", { points, wait: true });
+    console.log("Indexed chunks:", points.length);
 
-// Remove old chunks if the files got shorter.
-if (collection.exists) {
-    const total = await client.count("rag_openai", { exact: true });
+    // Remove leftover chunks if a document got shorter.
+    const total = await client.count("rag_gemini", { exact: true });
     const oldIds = [];
     for (let id = points.length; id < total.count; id++) {
         oldIds.push(id);
     }
+
     if (oldIds.length > 0) {
-        await client.delete("rag_openai", { points: oldIds, wait: true });
+        await client.delete("rag_gemini", { points: oldIds, wait: true });
     }
 }
 
-console.log("Indexed chunks:", points.length);
+indexDocuments().catch((error) => {
+    console.error("Indexing failed:", error.message);
+    process.exitCode = 1;
+});

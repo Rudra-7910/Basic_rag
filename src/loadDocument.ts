@@ -1,7 +1,11 @@
-/// <reference types="node" />
-import {readFile} from "fs/promises";
+import { readFile } from "fs/promises";
 
-export async function loadDocument(path: string): Promise<string> {
-    const data = await readFile(path, { encoding: "utf-8" });
+export const paths = [
+    "./src/docs/claude.txt",
+    "./src/docs/sam_haltman.txt",
+];
+
+export async function loadDocument(path: string) {
+    const data = await readFile(path, "utf-8");
     return data;
 }
