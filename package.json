@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "index": "node src/indexing.ts",
+    "search": "node src/search.ts",
+    "ask": "node src/search.ts"
   },
   "keywords": [],
   "author": "",
