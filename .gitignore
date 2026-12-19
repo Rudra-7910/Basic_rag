@@ -22,6 +22,9 @@ coverage/
 .nyc_output/
 *.lcov
 
+# PDF files
+*.pdf
+
 # Environment variables
 .env
 .env.local

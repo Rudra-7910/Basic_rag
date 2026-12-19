@@ -10,8 +10,24 @@ async function search(question: string) {
         apiKey: process.env.QDRANT_API_KEY,
     });
 
-    const results = await client.query("rag_gemini", {
-        query: embeddings[0],
+    const results = await client.query("rag_hybrid", {
+        prefetch: [
+            // Semantic search using cosine similarity and HNSW.
+            {
+                using: "dense",
+                query: embeddings[0],
+                params: { hnsw_ef: 64 },
+                limit: 10,
+            },
+            // Keyword search using BM25.
+            {
+                using: "sparse",
+                query: { text: question, model: "qdrant/bm25" },
+                limit: 10,
+            },
+        ],
+        // Reciprocal Rank Fusion combines both rankings.
+        query: { fusion: "rrf" },
         with_payload: true,
         limit: 5,
     });
@@ -21,8 +37,8 @@ async function search(question: string) {
         const document = result.payload;
         if (!document) continue;
 
-        console.log("Source:", document.source);
-        console.log("Score:", result.score);
+        console.log("Source:", document.source, "Chunk:", document.chunk);
+        console.log("RRF score:", result.score);
         context += document.text + "\n\n";
     }
 
